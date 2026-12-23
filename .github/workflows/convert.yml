@@ -64,7 +64,7 @@ jobs:
     needs: pick
     if: needs.pick.outputs.has_work == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -81,6 +81,10 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install -r requirements.txt
+          # OCR 兜底: 扫描版PDF(无文本层)需要中文OCR
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-sim
+          tesseract --list-langs
       - name: 预检网络 (巨潮)
         continue-on-error: true
         run: python3 precheck.py
@@ -152,7 +156,7 @@ jobs:
           if [ -n "$PUSH_TOKEN" ]; then
             git remote set-url origin "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git"
           fi
-          git add pending.txt
+          git add pending.txt retry_state.json failed.txt
           if git diff --cached --quiet; then
             echo "队列无变化, 跳过提交"
           else

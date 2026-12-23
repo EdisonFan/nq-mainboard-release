@@ -42,6 +42,7 @@ def clean_md(md, year):
     md = re.sub(r'~~2~~\s*' + re.escape(str(year)[2:]), str(year), md)
     md = md.replace('~~', '')
     md = re.sub(r'</?mark>', '', md)
+    md = re.sub(r'</?sup>', '', md)   # OCR 产出的上标标签
     md = _CN_SPACE.sub('', md)
     return md
 
@@ -212,6 +213,18 @@ def main():
     t0 = time.time()
     md = pymupdf4llm.to_markdown(pdf_path, show_progress=False, use_ocr=False)
     conv_s = time.time() - t0
+    if not md or not md.strip():
+        # 扫描版PDF(无文本层) -> OCR 兜底
+        log('  MD为空, 尝试 OCR 兜底 ...')
+        try:
+            t1 = time.time()
+            md = pymupdf4llm.to_markdown(pdf_path, show_progress=False, use_ocr=True,
+                                        ocr_language='chi_sim+eng', ocr_dpi=200)
+            ocr_s = time.time() - t1
+            conv_s += ocr_s
+            log(f'  OCR完成 {ocr_s:.1f}s, MD {len(md or "")} 字符')
+        except Exception as e:
+            log(f'  OCR异常 {type(e).__name__}: {str(e)[:120]}')
     if not md or not md.strip():
         log(f'RESULT code={key} status=ERR_CONV (MD为空)')
         write_manifest(args.workdir, key, 'ERR_CONV', fn)

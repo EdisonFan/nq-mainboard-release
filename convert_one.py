@@ -140,6 +140,7 @@ def make_filename(code, year, info):
     title = info.get('announcementTitle') or ''
     short = (info.get('secName') or '').strip()
     short = re.sub(r'[\\/:*?"<>|\s]', '', short)
+    title = re.sub(r'[\\/:*?"<>|\s]', '', title)
     ts = info.get('announcementTime')
     date = time.strftime('%Y-%m-%d', time.localtime(ts / 1000)) if ts else ''
     return f'{code}_{year}_{short}_{title}.pdf'

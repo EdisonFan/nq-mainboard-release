@@ -114,17 +114,17 @@ jobs:
           pattern: part-*
 
       - name: 合并打包
-        run: python3 pack_release.py parts out "r${{ github.run_number }}"
+        run: python3 pack_release.py parts out "r${{ github.run_id }}"
 
       - name: 汇总结果
-        run: python3 summarize.py "out/manifest_r${{ github.run_number }}.jsonl"
+        run: python3 summarize.py "out/manifest_r${{ github.run_id }}.jsonl"
 
       - name: 发布 GitHub Release
         env:
           GH_TOKEN: ${{ secrets.PUSH_TOKEN }}
         run: |
           set -e
-          TAG="r${{ github.run_number }}"
+          TAG="r${{ github.run_id }}"
           gh release create "$TAG" \
             "out/pdf_${TAG}.zip" \
             "out/md_${TAG}.zip" \
@@ -138,7 +138,7 @@ jobs:
         run: |
           echo '${{ needs.pick.outputs.codes }}' > batch_codes.json
           python3 advance_queue.py "${{ needs.pick.outputs.n }}" \
-            "out/manifest_r${{ github.run_number }}.jsonl" batch_codes.json "queues/2021.txt"
+            "out/manifest_r${{ github.run_id }}.jsonl" batch_codes.json "queues/2021.txt"
 
       - name: 提交队列推进 (触发下一轮)
         env:
@@ -155,7 +155,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "队列无变化, 跳过提交"
           else
-            git commit -m "chore: 推进 2021 队列 (run ${{ github.run_number }})"
+            git commit -m "chore: 推进 2021 队列 (run ${{ github.run_id }})"
             for i in 1 2 3 4 5; do
               if git push origin HEAD:main; then
                 echo "队列已推送, 将触发下一轮"; break

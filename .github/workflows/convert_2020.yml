@@ -126,10 +126,10 @@ jobs:
           set -e
           TAG="r${{ github.run_number }}"
           gh release create "$TAG" \
-            "out/pdf_${{ TAG }}.zip" \
-            "out/md_${{ TAG }}.zip" \
-            "out/manifest_${{ TAG }}.jsonl" \
-            --title "沪深主板年报 2020 run ${{ TAG }}" \
+            "out/pdf_${TAG}.zip" \
+            "out/md_${TAG}.zip" \
+            "out/manifest_${TAG}.jsonl" \
+            --title "沪深主板年报 2020 run ${TAG}" \
             --notes "2020年报 巨潮 PDF+MD 结构化转换产物。manifest 含本批每条 code_year 的状态。" \
             --repo "${{ github.repository }}"
           echo "已发布 Release $TAG"

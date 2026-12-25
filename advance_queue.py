@@ -7,7 +7,9 @@
 **可终止**: 同一 code 连续失败超过 MAX_RETRY 次后不再入队, 记入 failed.txt, 避免个别坏文件让队列永远归不了零。
 
 用法:
-  python3 advance_queue.py <N> <manifest.jsonl> <batch_codes.json>
+  python3 advance_queue.py <N> <manifest.jsonl> <batch_codes.json> [pending_path]
+缺省 pending_path=pending.txt (retry_state.json / failed.txt);
+若指定 queues/<year>.txt, 则状态文件为 queues/state_<year>.json, queues/failed_<year>.txt。
 """
 import json
 import os
@@ -19,6 +21,14 @@ RETRY_STATE = os.path.join(BASE, 'retry_state.json')
 FAILED = os.path.join(BASE, 'failed.txt')
 FINAL = ('OK', 'NOMATCH')
 MAX_RETRY = 3
+
+
+def paths_for(pending_arg):
+    if not pending_arg or os.path.abspath(pending_arg) == PENDING:
+        return PENDING, RETRY_STATE, FAILED
+    stem = os.path.splitext(os.path.basename(pending_arg))[0]
+    d = os.path.dirname(pending_arg) or '.'
+    return pending_arg, os.path.join(d, f'state_{stem}.json'), os.path.join(d, f'failed_{stem}.txt')
 
 
 def load_json(path, default):
@@ -35,12 +45,13 @@ def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     manifest_path = sys.argv[2] if len(sys.argv) > 2 else ''
     batch_path = sys.argv[3] if len(sys.argv) > 3 else ''
+    pending_path, retry_path, failed_path = paths_for(sys.argv[4] if len(sys.argv) > 4 else '')
 
-    if not os.path.exists(PENDING):
-        print('[queue] pending.txt 不存在, 跳过')
+    if not os.path.exists(pending_path):
+        print(f'[queue] {pending_path} 不存在, 跳过')
         return
 
-    with open(PENDING, encoding='utf-8') as f:
+    with open(pending_path, encoding='utf-8') as f:
         lines = [l.strip() for l in f if l.strip()]
 
     # 本批实际拿到的结果
@@ -70,7 +81,7 @@ def main():
         print(f'[queue] N={n}, 队列不动 (剩余 {len(lines)})')
         return
 
-    state = load_json(RETRY_STATE, {})
+    state = load_json(retry_path, {})
     rest = lines[n:]
 
     retry, dropped = [], []
@@ -92,15 +103,15 @@ def main():
     retry = [c for c in retry if c not in in_queue]
 
     out = rest + retry
-    with open(PENDING, 'w', encoding='utf-8') as f:
+    with open(pending_path, 'w', encoding='utf-8') as f:
         if out:
             f.write('\n'.join(out) + '\n')
 
-    with open(RETRY_STATE, 'w', encoding='utf-8') as f:
+    with open(retry_path, 'w', encoding='utf-8') as f:
         json.dump(state, f, ensure_ascii=False, indent=0, sort_keys=True)
 
     if dropped:
-        with open(FAILED, 'a', encoding='utf-8') as f:
+        with open(failed_path, 'a', encoding='utf-8') as f:
             for c, st, cnt in dropped:
                 f.write(f'{c}\t{st}\t{cnt}\n')
 

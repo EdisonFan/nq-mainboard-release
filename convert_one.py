@@ -44,6 +44,8 @@ def clean_md(md, year):
     md = re.sub(r'</?mark>', '', md)
     md = re.sub(r'</?sup>', '', md)   # OCR 产出的上标标签
     md = _CN_SPACE.sub('', md)
+    # 清除孤立代理字符(如 \ud83c), 否则 utf-8 写入抛 UnicodeEncodeError
+    md = md.encode('utf-8', 'ignore').decode('utf-8')
     return md
 
 
@@ -165,6 +167,44 @@ def download_pdf(info, out_path, attempts=6):
     return False, 0
 
 
+def repair_pdf_widgets(pdf_path):
+    """修复 PDF 表单 widget 缺失 field_name (pymupdf4llm page.remove_rotation 抛
+    ValueError: field name missing)。给无名 widget 补占位名后另存覆盖。"""
+    import pymupdf
+    try:
+        doc = pymupdf.open(pdf_path)
+        n = 0
+        for pg in doc:
+            for w in (pg.widgets() or []):
+                if not w.field_name:
+                    w.field_name = f'_auto_{pg.number}_{n}'
+                    w.update()
+                    n += 1
+        if n:
+            tmp = pdf_path + '.fix'
+            doc.save(tmp, garbage=3, deflate=True)
+            doc.close()
+            os.replace(tmp, pdf_path)
+            log(f'  已修复 {n} 个无名表单 widget')
+        else:
+            doc.close()
+        return n
+    except Exception as e:
+        log(f'  widget 修复异常 {type(e).__name__}: {str(e)[:120]}')
+        return 0
+
+
+def to_markdown_safe(pdf_path, **kw):
+    """to_markdown 遇到 widget 缺名崩溃时, 修复 PDF 后重试一次。"""
+    try:
+        return pymupdf4llm.to_markdown(pdf_path, show_progress=False, **kw)
+    except ValueError as e:
+        if 'field name' not in str(e):
+            raise
+        repair_pdf_widgets(pdf_path)
+        return pymupdf4llm.to_markdown(pdf_path, show_progress=False, **kw)
+
+
 def write_manifest(workdir, key, status, filename='', detail=''):
     p = os.path.join(workdir, f'result_{key}.json')
     with open(p, 'w', encoding='utf-8') as f:
@@ -212,15 +252,15 @@ def main():
     log(f'PDF下载完成 {size/1e6:.2f}MB')
 
     t0 = time.time()
-    md = pymupdf4llm.to_markdown(pdf_path, show_progress=False, use_ocr=False)
+    md = to_markdown_safe(pdf_path, use_ocr=False)
     conv_s = time.time() - t0
     if not md or not md.strip():
         # 扫描版PDF(无文本层) -> OCR 兜底
         log('  MD为空, 尝试 OCR 兜底 ...')
         try:
             t1 = time.time()
-            md = pymupdf4llm.to_markdown(pdf_path, show_progress=False, use_ocr=True,
-                                        ocr_language='chi_sim+eng', ocr_dpi=200)
+            md = to_markdown_safe(pdf_path, use_ocr=True,
+                                  ocr_language='chi_sim+eng', ocr_dpi=200)
             ocr_s = time.time() - t1
             conv_s += ocr_s
             log(f'  OCR完成 {ocr_s:.1f}s, MD {len(md or "")} 字符')
